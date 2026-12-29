@@ -14,6 +14,7 @@ let package = Package(
         // agent app (panels, views, menu bar extra).
         .library(name: "SkyfallSession", targets: ["SkyfallSession"]),
         .executable(name: "SkyfallApp", targets: ["SkyfallApp"]),
+        .executable(name: "SkyfallYoloHelper", targets: ["SkyfallYoloHelper"]),
         .executable(name: "SkyfallFixtureApp", targets: ["SkyfallFixtureApp"]),
     ],
     dependencies: [
@@ -77,6 +78,9 @@ let package = Package(
         .executableTarget(name: "SkyfallApp", dependencies: [
             "SkyfallSession", "SkyfallOnboarding", "SkyfallVoice", "SkyfallL10n",
             .product(name: "AppUpdater", package: "AppUpdater"),
+        ]),
+        .executableTarget(name: "SkyfallYoloHelper", dependencies: [
+            "SkyfallCore", "SkyfallSession",
         ]),
         // Round 12: the test fixture app for live control (buttons, text
         // field, list, delete needing confirmation, undo stack). Never driven

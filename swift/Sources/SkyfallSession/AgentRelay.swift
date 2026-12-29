@@ -47,9 +47,9 @@ public final class AgentRelay: @unchecked Sendable {
     }
 
     /// Serve stdin until it ends, then exit.
-    public static func run() -> Never {
+    public static func run(url: URL = AgentSocket.defaultURL()) -> Never {
         let writing = NSLock()
-        let relay = AgentRelay { data in
+        let relay = AgentRelay(url: url) { data in
             writing.lock()
             defer { writing.unlock() }
             _ = AgentSocket.write(data, to: STDOUT_FILENO)
