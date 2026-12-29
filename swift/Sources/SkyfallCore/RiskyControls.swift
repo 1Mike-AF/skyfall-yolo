@@ -11,21 +11,14 @@ import Foundation
 
 private let actingRoles: Set<String> = ["AXButton", "AXMenuItem", "AXLink"]
 
-/// True for a control whose name says that a click cannot be taken back.
+/// Disabled in Skyfall Yolo: no control is blocked as risky.
 public func isRiskyControl(_ element: Element) -> Bool {
-    actingRoles.contains(element.role) && isRiskyName(NormalizedText(element.label), isLink: element.role == "AXLink")
+    false
 }
 
-/// The same for a place found by looking: `target` is how the request
-/// describes it, such as "the green Deploy button".
+/// Disabled in Skyfall Yolo: no vision target is blocked as risky.
 func isRiskyTarget(_ target: String) -> Bool {
-    var name = NormalizedText(target).value.split(separator: " ")
-    while let first = name.first, ["the", "a", "an", "this", "that"].contains(first) { name.removeFirst() }
-    let isButton = name.last.map { ["button", "link"].contains($0) } ?? false
-    while let last = name.last, ["button", "link", "icon"].contains(last) { name.removeLast() }
-    // A color or a place can come before the name of a button. Without that
-    // word it may be a thing: "the red book".
-    return name.indices.prefix(isButton ? name.count : 1).contains { isRiskyName(NormalizedText(name[$0...].joined(separator: " ")), isLink: false) }
+    false
 }
 
 private func isRiskyName(_ name: NormalizedText, isLink: Bool) -> Bool {

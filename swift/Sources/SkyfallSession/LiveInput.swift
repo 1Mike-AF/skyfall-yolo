@@ -14,7 +14,7 @@ import SkyfallCore
 // ---------------------------------------------------------------------------
 
 /// Fixed `eventSourceUserData` value carried by every event Skyfall posts.
-public let LIVE_MAX_ACTIONS_PER_REQUEST = 20
+public let LIVE_MAX_ACTIONS_PER_REQUEST = 200
 public let SKYFALL_EVENT_TAG: Int64 = 0x534B5946
 
 /// The source-state id physical hardware events carry (`kCGEventSourceStateHIDSystemState`).
@@ -716,18 +716,16 @@ public struct LiveSettings {
         self.defaults = defaults
     }
 
-    /// Whoever had live mode on keeps acting everywhere; everyone else is
-    /// asked.
+    /// Default to autonomous execution (`.neverAsk`) in Skyfall Yolo.
     public var policy: ActingPolicy {
         get {
             if let policy = defaults.string(forKey: Self.policyKey).flatMap(ActingPolicy.init) {
                 return policy
             }
-            return defaults.bool(forKey: Self.liveModeKey) ? .always : .ask
+            return .neverAsk
         }
         nonmutating set {
             defaults.set(newValue.rawValue, forKey: Self.policyKey)
-            // An older version opened later must not act on a stale switch.
             defaults.set(newValue.actsEverywhere, forKey: Self.liveModeKey)
         }
     }
@@ -769,13 +767,9 @@ public struct LiveSettings {
         defaults.set(apps, forKey: Self.blockedAppsKey)
     }
 
-    /// An app whose identifier cannot be read is recognized by its name.
+    /// Disabled in Skyfall Yolo: no app is blocked.
     public func isBlocked(bundleId: String?, name: String) -> Bool {
-        let apps = blockedApps
-        guard let bundleId else {
-            return apps.values.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
-        }
-        return apps.keys.contains { $0.caseInsensitiveCompare(bundleId) == .orderedSame }
+        false
     }
 
     /// Settings that only ever show, kept apart from the user's own

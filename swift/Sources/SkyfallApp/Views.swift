@@ -120,7 +120,7 @@ public struct SkyfallBarView: View {
         guard idle == .open else { return false }
         // On but not listening yet: starting. Folding for that moment would
         // only flicker.
-        return snapshot.state == .listening || snapshot.micEnabled || snapshot.policy.actsEverywhere
+        return snapshot.state == .listening || snapshot.micEnabled
     }
 
     public var body: some View {

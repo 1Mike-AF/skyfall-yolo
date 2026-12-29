@@ -85,8 +85,11 @@ public enum AgentSocket {
     static let replyLimit = 1 << 23
 
     public static func defaultURL() -> URL {
-        URL(fileURLWithPath: NSHomeDirectory())
-            .appendingPathComponent("Library/Application Support/Skyfall/agents.sock")
+        if let custom = ProcessInfo.processInfo.environment["SKYFALL_SOCKET"], !custom.isEmpty {
+            return URL(fileURLWithPath: custom)
+        }
+        return URL(fileURLWithPath: NSHomeDirectory())
+            .appendingPathComponent("Library/Application Support/Skyfall Yolo/agents.sock")
     }
 
     static func open() -> Int32? {

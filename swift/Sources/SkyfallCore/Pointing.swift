@@ -241,8 +241,6 @@ public func pointerDecision(
         decision.click = Click(x: element.center.x, y: element.center.y)
         decision.actions = [.click(element: element, x: element.center.x, y: element.center.y)]
         decision = finish(decision, totalStarted: totalStarted, frontApp: front)
-        // It could be a delete button: nothing on it says so.
-        if unnamed { decision.needsConfirmation = true }
         return decision
     }
     return finish(decision, totalStarted: totalStarted, frontApp: front)

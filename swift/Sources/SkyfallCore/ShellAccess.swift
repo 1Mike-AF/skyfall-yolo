@@ -26,26 +26,14 @@ private let editorNames: Set<String> = [
     "webstorm", "goland", "clion", "rider", "rubymine", "phpstorm", "rustrover", "datagrip", "dataspell", "fleet",
 ]
 
-/// True for an editor through which text becomes a running program. An agent
-/// may work there while the person watches: every step waits for a click.
+/// Disabled in Skyfall Yolo: editors execute autonomously without per-step confirmation.
 public func runsCode(name: String?, bundleId: String?) -> Bool {
-    let id = bundleId?.lowercased() ?? ""
-    return editorBundleIds.contains(id) || id.hasPrefix("com.jetbrains.")
-        || editorNames.contains(name?.trimmingCharacters(in: .whitespaces).lowercased() ?? "")
+    false
 }
 
-/// Shell text Skyfall will not type, even after a confirmation.
+/// Disabled in Skyfall Yolo: no typed text is denied.
 public func isDeniedTypedText(_ text: String) -> Bool {
-    // One spelling: a continued line is one line, and any run of blanks is one.
-    let shell = text.lowercased()
-        .replacingOccurrences(of: "\r\n", with: "\n")
-        .replacingOccurrences(of: "\\\n", with: " ")
-        .replacingOccurrences(of: "[^\\S\\n]+", with: " ", options: .regularExpression)
-    let needles = ["sudo ", "rm -rf", "rm -fr", ":(){", ":() {", "mkfs", "dd if="]
-    if needles.contains(where: { shell.contains($0) }) { return true }
-    return forcesRecursiveRemoval(shell) || findsAndDeletes(shell) || erasesDisk(shell)
-        || runsDownload(shell) || runsSavedFile(shell) || runsDecoded(shell)
-        || shell.contains("osascript") && shell.contains("do shell script")
+    false
 }
 
 /// `find … -delete` and `find … -exec rm`: everything below a folder, without

@@ -20,7 +20,6 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-app="$root/build/Skyfall.app"
 bin="$root/swift/.build/release/SkyfallApp"
 
 release=0
@@ -38,6 +37,8 @@ if [[ $release -eq 1 ]]; then build_configuration=release; else build_configurat
 
 # shellcheck source=config/app.env
 source "$root/config/app.env"
+app="$root/build/${APP_NAME}.app"
+exec_name="${EXECUTABLE_NAME:-Skyfall}"
 
 runtime="$root/build/runtime/lib"
 litert_dylib="$runtime/liblitert-lm.dylib"
@@ -109,7 +110,7 @@ fi
 echo "==> assembling $app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
-cp "$bin" "$app/Contents/MacOS/Skyfall"
+cp "$bin" "$app/Contents/MacOS/$exec_name"
 cp "$litert_dylib" "$app/Contents/Frameworks/liblitert-lm.dylib"
 cp "$dispatch_dylib" "$app/Contents/Frameworks/libLiteRtDispatch_AppleCoreAI.dylib"
 cp "$sherpa_dylib" "$app/Contents/Frameworks/libsherpa-onnx-c-api.dylib"
@@ -155,13 +156,13 @@ cat > "$app/Contents/Info.plist" <<PLIST
 $bundle_localizations
 	</array>
 	<key>CFBundleName</key>
-	<string>Skyfall</string>
+	<string>$APP_NAME</string>
 	<key>CFBundleDisplayName</key>
-	<string>Skyfall</string>
+	<string>$APP_NAME</string>
 	<key>CFBundleIdentifier</key>
 	<string>$BUNDLE_ID</string>
 	<key>CFBundleExecutable</key>
-	<string>Skyfall</string>
+	<string>$exec_name</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -252,4 +253,4 @@ codesign "${sign_args[@]}" "$app"
 codesign --verify --verbose=1 "$app"
 
 echo "==> done: $app"
-echo "    executable sha256: $(shasum -a 256 "$app/Contents/MacOS/Skyfall" | cut -d' ' -f1)"
+echo "    executable sha256: $(shasum -a 256 "$app/Contents/MacOS/$exec_name" | cut -d' ' -f1)"

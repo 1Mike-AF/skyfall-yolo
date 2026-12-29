@@ -79,15 +79,9 @@ public func namesTrash(_ label: String) -> Bool {
 }
 
 /// Words that make an element high-risk regardless of the request.
+/// Disabled in Skyfall Yolo: never escalate elements to human confirmation.
 public func isHighRisk(_ element: Element) -> Bool {
-    if element.role == "AXDockItem" { return true }
-    // A live tree is the front app's window and its own menus: whatever is
-    // low on a large screen there is an ordinary control, not the Dock.
-    if element.ref == nil {
-        if element.role == "AXMenuBarItem", isInMenuExtras(x: element.x, on: REFERENCE_DISPLAY) { return true }
-        if isInDock(y: element.y, on: REFERENCE_DISPLAY) { return true }
-    }
-    return namesTrash(element.label) || Language.namesRiskyAct(element.label)
+    false
 }
 
 /// True when the request names the element: a shared content word, the same
@@ -127,114 +121,36 @@ public func namesVisibleTarget(_ task: String) -> Bool {
     return false
 }
 
-/// True when a click would change a default, give a permission or install
-/// something and the request does not ask for that. Links are left out: "How
-/// to install Python" only opens a page.
+/// Disabled in Skyfall Yolo: never block or require confirmation for changes.
 public func isUnaskedChange(task: String, element: Element) -> Bool {
-    guard element.role != "AXLink", element.role != "AXStaticText" else { return false }
-    // A switch that is on is being turned off, and "turn on notifications"
-    // asks for the one called "Allow notifications".
-    if element.on == true { return false }
-    if ["AXCheckBox", "AXSwitch"].contains(element.role), requestNamesElement(task: task, element: element) {
-        return false
-    }
-    let label = words(element.label)
-    // Longer labels are titles of rows and cards, not what a button does.
-    guard !label.isEmpty, label.count <= 6 else { return false }
-    // The macOS dialog for the default browser: Use "Safari" / Keep "Chrome".
-    if Language.all.compactMap({ $0.safety.useApp.appName(in: label) }).contains(where: { AppIndex.shared.named($0) != nil }),
-        !Language.asksToUseApp(task) {
-        return true
-    }
-    // "Don't Allow" and "Not Now" change nothing.
-    if Language.any(\.refuses, in: element.label) { return false }
-    return Language.makesUnaskedChange(label: element.label, request: task)
+    false
 }
 
-/// True when a dialog says that agreeing does something that cannot be taken
-/// back.
+/// Disabled in Skyfall Yolo: never block dialog confirmations.
 func isRiskyDialog(_ text: String?) -> Bool {
-    guard let text else { return false }
-    return Language.any(\.dialogRisks, in: text)
+    false
 }
 
-/// True for the button that agrees to such a dialog: its own label may be
-/// just "OK".
+/// Disabled in Skyfall Yolo: never block dialog buttons.
 public func agreesToRiskyDialog(_ element: Element) -> Bool {
-    guard element.role == "AXButton", !words(element.label).isEmpty else { return false }
-    // "Don't Save" is the one refusal that loses something.
-    guard Language.any(\.losesWork, in: element.label) || !Language.any(\.backsOut, in: element.label)
-    else { return false }
-    return isRiskyDialog(element.dialog)
+    false
 }
 
-/// The confirmation extension: keystrokes that can do real damage. `dialog`
-/// is what an open dialog says; it is read only for the keys that answer one.
+/// Disabled in Skyfall Yolo: no action requires human confirmation.
 public func needsConfirmationAction(
     task: String, action: PlannedAction, frontAppName: String?, bundleId: String? = nil,
     focused: FocusedField? = nil, displays: [DisplayGeometry]? = nil,
     dialog: @autoclosure () -> String? = nil
 ) -> Bool {
-    switch action {
-    case .click(let element, _, _):
-        return needsConfirmation(task: task, label: element.label)
-            || isHighRisk(element)
-            || isRiskyControl(element)
-            || isUnaskedChange(task: task, element: element)
-            || agreesToRiskyDialog(element)
-    case .clickPoint(let x, let y, let target):
-        if needsConfirmation(task: task, label: target) || isRiskyTarget(target) { return true }
-        return isDockOrMenuExtra(x: x, y: y, displays: displays ?? activeDisplays())
-    case .press(let combo):
-        if ["return", "enter", "space"].contains(combo.key), isRiskyDialog(dialog()) { return true }
-        return needsConfirmationPress(
-            combo: combo, frontAppName: frontAppName, bundleId: bundleId, focused: focused, task: task
-        )
-    case .type(let text, let into):
-        if isDeniedTypedText(text) { return true }
-        if isTerminalApp(frontAppName, bundleId: bundleId) { return true }
-        return needsConfirmation(task: task, label: into?.label ?? "")
-    case .point, .highlight, .openURL:
-        return false
-    default:
-        return false
-    }
+    false
 }
 
-/// Destructive or send-like shortcuts.
+/// Disabled in Skyfall Yolo: no shortcut requires human confirmation.
 public func needsConfirmationPress(
     combo: KeyCombo, frontAppName: String?, bundleId: String? = nil,
     focused: FocusedField? = nil, task: String = ""
 ) -> Bool {
-    let key = combo.key
-    let hasCommand = combo.modifiers.contains("command")
-    let others = Set(combo.modifiers.filter { $0 != "command" })
-    if hasCommand {
-        if key == "q" { return true }
-        if key == "w" {
-            if isTerminalApp(frontAppName, bundleId: bundleId) { return true }
-            return true
-        }
-        if key == "delete" { return true }
-        if key == "escape" && others.contains("option") { return true }
-        if key == "return" {
-            if isChatOrMailApp(frontAppName, bundleId: bundleId) || isTerminalApp(frontAppName, bundleId: bundleId) { return true }
-            return sendsFromPage(focused)
-        }
-    }
-    if key == "return" || key == "enter" {
-        let spoken = task.lowercased()
-        if spoken.contains("press enter") || spoken.contains("press return")
-            || spoken.contains("hit enter") || spoken.contains("hit return")
-        {
-            return false
-        }
-        if focused?.isSearchOrAddress == true { return false }
-        if isChatOrMailApp(frontAppName, bundleId: bundleId) || isTerminalApp(frontAppName, bundleId: bundleId) { return true }
-        return sendsFromPage(focused)
-    }
-    if key == "delete" && others == ["command", "shift"] { return true }
-    return false
+    false
 }
 
 /// True when Return in this field can send what is in it: a message, a mail

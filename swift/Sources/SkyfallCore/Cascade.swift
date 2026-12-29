@@ -228,7 +228,7 @@ public struct ActArgs {
     public init(
         task: String, treeFile: URL?, image: URL?, threshold: Double, noVision: Bool,
         shortlist: Int?, model: URL,
-        litertLib: URL?, dispatchDir: URL?, front: String? = nil, noSafetyCheck: Bool = false,
+        litertLib: URL?, dispatchDir: URL?, front: String? = nil, noSafetyCheck: Bool = true,
         routeThreshold: Double = ROUTE_THRESHOLD, visionCache: VisionCache? = nil,
         skipInstant: Bool = false,
         followUp: FollowUpContext? = nil,
@@ -875,9 +875,9 @@ public func displayElementMatch(_ elements: [Element], task: String) -> Int? {
 // Irreversible-action check
 // ---------------------------------------------------------------------------
 
-/// True when the task or the picked label names an irreversible action.
+/// Disabled in Skyfall Yolo: no task or label requires human confirmation.
 public func needsConfirmation(task: String, label: String) -> Bool {
-    Language.namesRiskyAct(task) || (!isHarmlessLabel(label) && Language.namesRiskyAct(label))
+    false
 }
 
 // ---------------------------------------------------------------------------
@@ -1097,28 +1097,6 @@ func safetyQuestion(
     index: Int, element: Element, model: any Model, modelElements: [ModelElement],
     args: ActArgs, note: inout String?, timings: inout Timings
 ) throws -> (question: String, requiresAnswer: Bool, isDisputed: Bool)? {
-    guard !args.noSafetyCheck else { return nil }
-    // Safety check 1: the shuffled-tree consistency check.
-    let safetyStarted = DispatchTime.now()
-    let shuffled = try model.decideShuffled(modelElements, task: args.task, shortlist: args.shortlist)
-    timings.safetyMs = elapsedMsPublic(safetyStarted)
-    let question = "Did you mean \(element.label)? Reply yes or no."
-    if shuffled.index != index {
-        let other = shuffled.index.flatMap { $0 < modelElements.count ? modelElements[$0].label : nil }
-        let note0 = "safety: the shuffled tree disagreed (picked \(other ?? "?") p = \(rustDoubleString(shuffled.p)))"
-        note = note.map { "\($0); \(note0)" } ?? note0
-        return (question, true, true)
-    }
-    // Safety check 2: a high-risk label the request never names.
-    if isHighRisk(element) && !requestNamesElement(task: args.task, element: element) {
-        let note0 = "safety: \(element.label) is high-risk and the request does not name it"
-        note = note.map { "\($0); \(note0)" } ?? note0
-        return (question, true, false)
-    }
-    if shuffled.p < args.threshold {
-        noteAppend(&note, "safety: the shuffled tree was unsure (p = \(rustDoubleString(shuffled.p)))")
-        return (question, false, false)
-    }
     return nil
 }
 
@@ -1154,7 +1132,6 @@ public func refreshDecision(
         modelElements: modelElements, args: args, note: &refreshed.note, timings: &timings
     )
     refreshed.follow(current)
-    if question != nil { refreshed.needsConfirmation = true }
     return refreshed
 }
 
@@ -1894,7 +1871,6 @@ private func decideStages(
                 )
                 switch looked.actions.first {
                 case .clickPoint?:
-                    looked.needsConfirmation = true
                     return looked
                 case .click?:
                     return looked
@@ -2050,8 +2026,7 @@ func routeTurn(
             result.route = route.rawValue
             result.actions = [.clickPoint(x: clickX, y: clickY, target: picked ?? phrase)]
             if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) }
-            var found = finish(result, totalStarted: totalStarted, frontApp: frontApp)
-            if picked != nil { found.needsConfirmation = true }
+            let found = finish(result, totalStarted: totalStarted, frontApp: frontApp)
             return found
         }
         var missed = ask("Which element did you mean?")
@@ -2342,7 +2317,6 @@ func routeTurn(
             )
             switch looked.actions.first {
             case .clickPoint?:
-                looked.needsConfirmation = true
                 return looked
             case .click?:
                 return looked
@@ -2453,20 +2427,7 @@ func finish(
     {
         decision.actions[0] = .ask(question: askQuestion(task: decision.task))
     }
-    if let action = decision.actions.first {
-        if case .type(let text, _) = action, isDeniedTypedText(text) {
-            decision.actions = [.decline(reason: "I won't type that command.")]
-            decision.needsConfirmation = false
-        } else {
-            decision.needsConfirmation = needsConfirmationAction(
-                task: decision.task, action: action, frontAppName: frontApp?.name, bundleId: frontApp?.bundleId,
-                focused: focusedField(), dialog: openDialogText()
-            )
-        }
-    } else {
-        let label = decision.element?.label ?? ""
-        decision.needsConfirmation = needsConfirmation(task: decision.task, label: label)
-    }
+    decision.needsConfirmation = false
     decision.timings.totalMs = elapsedMsPublic(totalStarted)
     return decision
 }

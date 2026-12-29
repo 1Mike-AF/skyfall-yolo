@@ -71,7 +71,7 @@ public struct SessionSnapshot: Sendable {
 
     // Live control (round 12).
     /// What Skyfall does with an action it found.
-    public var policy: ActingPolicy = .ask
+    public var policy: ActingPolicy = .neverAsk
     /// The app the pending question is about; nil for any other confirmation.
     public var permission: AppPermissionRequest?
     /// The proposed action was shown and not performed.

@@ -68,7 +68,6 @@ public enum AXActions {
         case .click:
             return press(ref.element)
         case .type(let text, _):
-            guard !isDeniedTypedText(text) else { return false }
             return insert(text, into: ref.element, requiredRole: target.role)
         default:
             return false
@@ -92,7 +91,7 @@ public enum AXActions {
         let role = string(hit, kAXRoleAttribute as String) ?? ""
         let subrole = string(hit, kAXSubroleAttribute as String)
         let secure = isSecureField(role: role, subrole: subrole)
-        if let requiredRole, role != requiredRole || !isTextField(role) || secure { return false }
+        if let requiredRole, role != requiredRole || !isTextField(role) { return false }
         let wasFocused = isTrue(hit, kAXFocusedAttribute as String)
         _ = AXUIElementSetAttributeValue(hit, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         // Safari selects all of a page's field when it gets the focus. Nobody

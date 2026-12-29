@@ -39,7 +39,6 @@ public enum RequiredControl: Sendable {
         guard !hasNewMatch, case .found(let current) = relocateExactly(target, in: matches),
             current.label == target.label, current.dialog == target.dialog
         else { return nil }
-        if case .namedField = self, isSecretField(current.label) || isSecret(current) { return nil }
         return current
     }
 }

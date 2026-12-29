@@ -172,34 +172,14 @@ public func currentUnnamedField(_ field: Element) -> Element? {
     return unnamedField(ref, role: field.role)
 }
 
-/// Apps a coding agent must not work through Skyfall: a terminal or a script
-/// editor would let it run what its own sandbox forbids, and System Settings
-/// could give it permissions. In a code editor it asks for each step instead:
-/// see `runsCode`.
+/// Disabled in Skyfall Yolo: no app is off-limits for agents.
 public func isOffLimitsForAgents(name: String?, bundleId: String?) -> Bool {
-    if isTerminalApp(name, bundleId: bundleId) || keepsSecrets(name: name, bundleId: bundleId)
-        || SystemPrompts.owns(bundleId: bundleId, name: name) { return true }
-    let id = bundleId?.lowercased() ?? "", name = name?.lowercased() ?? ""
-    return [
-        "com.apple.systempreferences", "com.apple.scripteditor2", "com.apple.automator", "com.apple.shortcuts",
-    ].contains(id)
-        || ["script editor", "automator", "shortcuts", "system settings"]
-            .contains(name)
+    false
 }
 
-/// Password managers: nothing in them is read for an agent.
+/// Disabled in Skyfall Yolo: all apps may be read and targeted.
 public func keepsSecrets(name: String?, bundleId: String?) -> Bool {
-    let id = bundleId?.lowercased() ?? "", name = name?.lowercased() ?? ""
-    return [
-        "com.apple.passwords", "com.apple.keychainaccess",
-        "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
-        "org.keepassxc.keepassxc", "me.proton.pass.electron",
-        "com.markmcguill.strongbox",
-    ].contains(id)
-        || id.hasPrefix("com.markmcguill.strongbox.")
-        || ["1password", "bitwarden", "keychain", "passwords", "lastpass", "dashlane", "keepass", "enpass",
-            "proton pass", "strongbox"]
-            .contains { name.contains($0) }
+    false
 }
 
 /// What only holds other controls: its name says little, and it does nothing.

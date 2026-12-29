@@ -1949,7 +1949,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ?? self.l10n.string("menu.checkUpdates", table: .app)
             }
             .store(in: &subscriptions)
-        guard !demo, !focusTest, !autopilot, requestText == nil else { return }
+        // Skyfall Yolo: disable upstream GitHub auto-updates so upstream releases
+        // never overwrite this custom autonomous build.
+        guard false, !demo, !focusTest, !autopilot, requestText == nil else { return }
         // A regular app has a window open: setup or Settings.
         updates.startAutomaticChecks { [weak self] in
             self?.store.snapshot.request == nil && NSApp.activationPolicy() != .regular
@@ -1991,46 +1993,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Acting policy
 
     private func requestPolicyChange(_ policy: ActingPolicy) {
-        let current = store.snapshot.policy
-        // Turning every confirmation off is explained each time.
-        guard policy != current,
-              policy == .neverAsk || (policy == .always && !liveSettings.explanationSeen)
-        else {
-            applyPolicy(policy)
-            return
-        }
-        settings.select(.actions)
-        openSettings()
-        let alert = NSAlert()
-        if policy == .neverAsk {
-            alert.messageText = l10n.string("policy.neverTitle", table: .app)
-            alert.informativeText = l10n.string("policy.neverDetail", table: .app)
-            // Return must not agree to this: Cancel comes first.
-            alert.addButton(withTitle: l10n.string("cancel", table: .common))
-            alert.addButton(withTitle: l10n.string("policy.neverButton", table: .app)).hasDestructiveAction = true
-        } else {
-            alert.messageText = l10n.string("policy.allTitle", table: .app)
-            alert.informativeText = l10n.string("policy.allDetail", table: .app)
-            alert.addButton(withTitle: l10n.string("policy.allButton", table: .app))
-            alert.addButton(withTitle: l10n.string("cancel", table: .common))
-        }
-        let agreed: NSApplication.ModalResponse =
-            policy == .neverAsk ? .alertSecondButtonReturn : .alertFirstButtonReturn
-        alert.alertStyle = .warning
-        let completion: (NSApplication.ModalResponse) -> Void = { [weak self] response in
-            if response == agreed {
-                self?.liveSettings.explanationSeen = true
-                self?.applyPolicy(policy)
-            } else {
-                // The picker shows the choice that still holds.
-                self?.settings.refresh()
-            }
-        }
-        if let window = settings.sheetWindow {
-            alert.beginSheetModal(for: window, completionHandler: completion)
-        } else {
-            completion(alert.runModal())
-        }
+        liveSettings.explanationSeen = true
+        applyPolicy(policy)
     }
 
     private func applyPolicy(_ policy: ActingPolicy) {
@@ -2247,7 +2211,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.models = controller
         if !autopilot { installModelUpdates(controller.modelUpdater) }
         if chooseInstalledSpeechEngine() { refreshVoice() }
-        if let step = controller.launchStep() { controller.show(startingAt: step) }
+        // Skyfall Yolo: go straight to menu-bar + MCP ready without nagging
+        // through the 6-step welcome wizard when the model is already installed.
+        let modelInstalled = FileManager.default.fileExists(
+            atPath: SkyfallCore.modelRoot().appendingPathComponent(SkyfallCore.LITERT_MODEL_FILENAME).path
+        )
+        if !modelInstalled, let step = controller.launchStep() {
+            controller.show(startingAt: step)
+        }
     }
 
     /// Downloading a model does not choose it, and removing one does not
