@@ -13,10 +13,42 @@ import Foundation
 // made there; the relay cannot allow anything.
 // ---------------------------------------------------------------------------
 
+/// One step inside a `batch` call.
+public struct AgentBatchStep: Codable, Sendable, Equatable {
+    public var tool: String
+    public var app: String?
+    public var url: String?
+    public var id: String?
+    public var text: String?
+    public var submit: Bool?
+    public var keys: String?
+    public var direction: String?
+    public var amount: Int?
+    /// Optional delay in milliseconds (for `wait` tool, capped at 5000 ms).
+    public var ms: Int?
+
+    public init(
+        tool: String, app: String? = nil, url: String? = nil, id: String? = nil,
+        text: String? = nil, submit: Bool? = nil, keys: String? = nil,
+        direction: String? = nil, amount: Int? = nil, ms: Int? = nil
+    ) {
+        self.tool = tool
+        self.app = app
+        self.url = url
+        self.id = id
+        self.text = text
+        self.submit = submit
+        self.keys = keys
+        self.direction = direction
+        self.amount = amount
+        self.ms = ms
+    }
+}
+
 /// One tool call, as it goes over the socket.
 public struct AgentCall: Codable, Sendable, Equatable {
     /// `connect` is the relay's own and no tool an agent can call.
-    public enum Tool: String, Codable, Sendable { case look, click, type, press, scroll, drag, open, screenshot, stop, connect }
+    public enum Tool: String, Codable, Sendable { case look, click, type, press, scroll, drag, open, batch, screenshot, stop, connect }
 
     public var tool: Tool
     /// What the agent calls itself. Shown to the person; proves nothing.
@@ -35,6 +67,10 @@ public struct AgentCall: Codable, Sendable, Equatable {
     public var lines: [[[Double]]]?
     /// Only the parts of the window that say this.
     public var find: String?
+    /// When true, append a fresh `look` listing of the resulting front window to the reply.
+    public var lookAfter: Bool?
+    /// Sequential steps for the `batch` tool.
+    public var steps: [AgentBatchStep]?
     /// The same for all calls of one relay.
     public var session: String?
     /// The folder the agent works in, to tell two of them apart.

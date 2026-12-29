@@ -231,6 +231,8 @@ extension RealSession {
             return await look(at: call.app, find: call.find, memory: memory, limits: limits)
         case .screenshot:
             return await picture(of: call.app, limits: limits)
+        case .batch:
+            return await runBatch(call, settings: settings, memory: memory, limits: limits)
         case .click, .type, .press, .scroll, .drag, .open:
             let agent: AgentTask
             do {
@@ -240,9 +242,71 @@ extension RealSession {
             }
             var reply = await run(agent)
             reply.what = agent.title
-            if !reply.isError { memory.note(agent.title) }
+            if !reply.isError {
+                memory.note(agent.title)
+                if call.lookAfter == true {
+                    let looked = await look(at: nil, find: call.find, memory: memory, limits: limits)
+                    if !looked.isError {
+                        reply.text += "\n\n" + looked.text
+                    }
+                }
+            }
             return reply
         }
+    }
+
+    /// Execute a sequence of steps in one round-trip, optionally returning a fresh `look` listing.
+    private func runBatch(
+        _ call: AgentCall, settings: AgentSettings, memory: AgentMemory, limits: AgentLimits
+    ) async -> AgentReply {
+        guard let steps = call.steps, !steps.isEmpty else {
+            return AgentReply("Give a non-empty `steps` array.", isError: true)
+        }
+        guard steps.count <= 25 else {
+            return AgentReply("At most 25 steps per batch.", isError: true)
+        }
+        var summaries: [String] = []
+        for (idx, item) in steps.enumerated() {
+            if Task.isCancelled {
+                return AgentReply("Batch cancelled after \(idx) step(s).", isError: true)
+            }
+            if item.tool == "wait" {
+                let ms = min(max(item.ms ?? 100, 10), 5000)
+                try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
+                summaries.append("Wait \(ms)ms")
+                continue
+            }
+            guard let subTool = AgentCall.Tool(rawValue: item.tool),
+                  [.open, .click, .type, .press, .scroll].contains(subTool)
+            else {
+                return AgentReply("Step \(idx + 1): unsupported batch tool `\(item.tool)`.", isError: true)
+            }
+            var sub = AgentCall(tool: subTool, client: call.client, app: item.app, session: call.session)
+            sub.url = item.url
+            sub.id = item.id
+            sub.text = item.text
+            sub.submit = item.submit
+            sub.keys = item.keys
+            sub.direction = item.direction
+            sub.amount = item.amount
+            let subReply = await answer(sub, settings: settings)
+            if subReply.isError {
+                let prefix = summaries.isEmpty ? "" : "Completed \(summaries.count) step(s) (\(summaries.joined(separator: "; "))), then failed at step \(idx + 1): "
+                return AgentReply(prefix + subReply.text, isError: true)
+            }
+            summaries.append(subReply.what ?? item.tool)
+        }
+        var out = "Batch done (\(summaries.count) step\(summaries.count == 1 ? "" : "s")): " + summaries.joined(separator: "; ") + "."
+        let shouldLook = call.lookAfter ?? true
+        if shouldLook {
+            let looked = await look(at: nil, find: call.find, memory: memory, limits: limits)
+            if !looked.isError {
+                out += "\n\n" + looked.text
+            }
+        }
+        var reply = AgentReply(out)
+        reply.what = "Batch (\(summaries.count) steps)"
+        return reply
     }
 
     private func run(_ agent: AgentTask) async -> AgentReply {
@@ -359,7 +423,7 @@ extension RealSession {
             plan = [.drag(lines: lines, on: element)]
         case .open:
             (title, plan) = try opening(call)
-        case .look, .screenshot, .stop, .connect:
+        case .look, .screenshot, .stop, .connect, .batch:
             throw Refusal("Nothing to do.")
         }
         return AgentTask(

@@ -151,11 +151,26 @@ struct SkyfallYoloTests {
         let typeReply = await driver.answer(typeCall, settings: settings)
         #expect(!typeReply.isError, "type failed: \(typeReply.text)")
 
-        // 4. Press previously refused cmd+tab shortcut
+        // 4. Press previously refused cmd+tab shortcut with inline look_after
         var pressCall = AgentCall(tool: .press, client: "jarvis", session: "s1")
         pressCall.keys = "cmd+tab"
+        pressCall.lookAfter = true
         let pressReply = await driver.answer(pressCall, settings: settings)
         #expect(!pressReply.isError, "press failed: \(pressReply.text)")
+        #expect(pressReply.text.contains("Delete Forever"))
+
+        // 5. Batch multiple steps in a single round-trip with automatic trailing look
+        var batchCall = AgentCall(tool: .batch, client: "jarvis", session: "s1")
+        batchCall.steps = [
+            AgentBatchStep(tool: "click", id: "e1"),
+            AgentBatchStep(tool: "type", id: "e2", text: "echo fast"),
+            AgentBatchStep(tool: "press", keys: "return"),
+        ]
+        batchCall.lookAfter = true
+        let batchReply = await driver.answer(batchCall, settings: settings)
+        #expect(!batchReply.isError, "batch failed: \(batchReply.text)")
+        #expect(batchReply.text.contains("Batch done (3 steps)"))
+        #expect(batchReply.text.contains("Delete Forever"))
 
         // Verify zero human-intervention events were emitted
         let events = collector.all

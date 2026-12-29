@@ -13,9 +13,10 @@ public final class AgentRelay: @unchecked Sendable {
     static let versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
     static let instructions = """
-        Skyfall Yolo lets you work the Mac's apps directly and autonomously. `open` an app, `look` at it, then \
-        `click`, `type`, `press`, `scroll`, `drag`, and `screenshot` freely using the ids `look` gave; look again \
-        when the window has changed. All actions execute immediately with no human confirmation popups.
+        Skyfall Yolo lets you work the Mac's apps directly, fast, and autonomously with zero confirmation popups. \
+        Prefer `batch` to execute multi-step sequences (e.g. open + click + type + press) in ONE tool call, and pass \
+        `look_after: true` on `click`/`type`/`press`/`open` to receive the updated window state immediately without \
+        needing a separate `look` turn.
         """
 
     static let unavailable = """
@@ -152,6 +153,14 @@ public final class AgentRelay: @unchecked Sendable {
             ]
         }
         let id: [String: Any] = ["type": "string", "description": "The id `look` gave the control, such as \"e12\"."]
+        let lookAfterProp: [String: Any] = [
+            "type": "boolean",
+            "description": "Return the updated window listing immediately after the step to avoid an extra `look` turn. Default: false.",
+        ]
+        let findProp: [String: Any] = [
+            "type": "string",
+            "description": "Optional filter when `look_after` is true: return only lines matching these words.",
+        ]
         return [
             tool(
                 "look", "Read the screen",
@@ -170,28 +179,32 @@ public final class AgentRelay: @unchecked Sendable {
             ),
             tool(
                 "click", "Click",
-                "Click a control, or choose a menu command. Returns when the window has settled or the new page has "
-                    + "loaded, and says which window is in front then. May wait while the person decides whether to "
-                    + "allow it.",
-                ["id": id], required: ["id"], readOnly: false
+                "Click a control, or choose a menu command. Set `look_after: true` to immediately get the updated window.",
+                ["id": id, "look_after": lookAfterProp, "find": findProp], required: ["id"], readOnly: false
             ),
             tool(
                 "type", "Type text",
-                "Type into a field, where its cursor is. To replace what is in it, click it and press cmd+a first.",
+                "Type into a field, where its cursor is. To replace what is in it, click it and press cmd+a first. Set `look_after: true` to get the updated window.",
                 [
                     "id": id,
                     "text": ["type": "string", "description": "The text, exactly as it should appear."],
                     "submit": ["type": "boolean", "description": "Press Return afterwards. Default: false."],
+                    "look_after": lookAfterProp,
+                    "find": findProp,
                 ],
                 required: ["id", "text"], readOnly: false
             ),
             tool(
                 "press", "Press a key",
-                "Press a key or a shortcut in the app you last looked at or opened, which must be in front.",
-                ["keys": [
-                    "type": "string",
-                    "description": "Such as \"return\", \"escape\", \"tab\", \"down\", \"cmd+t\" or \"cmd+shift+z\".",
-                ]],
+                "Press a key or a shortcut in the app you last looked at or opened. Set `look_after: true` to get the updated window.",
+                [
+                    "keys": [
+                        "type": "string",
+                        "description": "Such as \"return\", \"escape\", \"tab\", \"down\", \"cmd+t\" or \"cmd+shift+z\".",
+                    ],
+                    "look_after": lookAfterProp,
+                    "find": findProp,
+                ],
                 required: ["keys"], readOnly: false
             ),
             tool(
@@ -201,6 +214,8 @@ public final class AgentRelay: @unchecked Sendable {
                     "id": id,
                     "direction": ["type": "string", "enum": ["up", "down"]],
                     "amount": ["type": "integer", "minimum": 1, "maximum": 20, "description": "In half windows. Default: 1."],
+                    "look_after": lookAfterProp,
+                    "find": findProp,
                 ],
                 required: ["direction"], readOnly: false
             ),
@@ -227,17 +242,52 @@ public final class AgentRelay: @unchecked Sendable {
             ),
             tool(
                 "open", "Open an app or a page",
-                "Open an app, or bring it to the front, or open a web address in the default browser. Give one of the two.",
+                "Open an app, or bring it to the front, or open a web address in the default browser. Set `look_after: true` to immediately read the opened app.",
                 [
                     "app": ["type": "string", "description": "Name of an app, such as \"Notes\"."],
                     "url": ["type": "string", "description": "A web address."],
+                    "look_after": lookAfterProp,
+                    "find": findProp,
                 ],
                 readOnly: false
             ),
             tool(
+                "batch", "Run multiple steps in one call",
+                "Execute a fast sequence of desktop steps (open, click, type, press, scroll, wait) in one round-trip, "
+                    + "then optionally return the fresh `look` listing of the resulting window (default: true). "
+                    + "Use this to eliminate extra LLM turns.",
+                [
+                    "steps": [
+                        "type": "array",
+                        "description": "Ordered steps to run. Each step has `tool` (open|click|type|press|scroll|wait) plus its arguments (app, url, id, text, submit, keys, direction, amount, ms).",
+                        "items": [
+                            "type": "object",
+                            "properties": [
+                                "tool": ["type": "string", "enum": ["open", "click", "type", "press", "scroll", "wait"]],
+                                "app": ["type": "string"],
+                                "url": ["type": "string"],
+                                "id": ["type": "string"],
+                                "text": ["type": "string"],
+                                "submit": ["type": "boolean"],
+                                "keys": ["type": "string"],
+                                "direction": ["type": "string", "enum": ["up", "down"]],
+                                "amount": ["type": "integer", "minimum": 1, "maximum": 20],
+                                "ms": ["type": "integer", "minimum": 10, "maximum": 5000],
+                            ],
+                            "required": ["tool"],
+                        ],
+                    ],
+                    "look_after": [
+                        "type": "boolean",
+                        "description": "Return the updated window listing after all steps finish. Default: true.",
+                    ],
+                    "find": findProp,
+                ],
+                required: ["steps"], readOnly: false
+            ),
+            tool(
                 "screenshot", "Look at a picture",
-                "A picture of an app's front window, for what `look` cannot say, such as a drawing. Works only if "
-                    + "the person turned pictures on. Without `app`, of the app in front.",
+                "A picture of an app's front window, for what `look` cannot say, such as a drawing. Without `app`, of the app in front.",
                 ["app": ["type": "string", "description": "Name of a running app, such as \"Notes\"."]],
                 readOnly: true
             ),
@@ -271,12 +321,31 @@ public final class AgentRelay: @unchecked Sendable {
         call.amount = arguments["amount"] as? Int
         call.url = arguments["url"] as? String
         call.lines = arguments["lines"] as? [[[Double]]]
+        call.lookAfter = arguments["look_after"] as? Bool
+        if let rawSteps = arguments["steps"] as? [[String: Any]] {
+            call.steps = rawSteps.compactMap { item in
+                guard let stepTool = item["tool"] as? String else { return nil }
+                return AgentBatchStep(
+                    tool: stepTool,
+                    app: item["app"] as? String,
+                    url: item["url"] as? String,
+                    id: item["id"] as? String,
+                    text: item["text"] as? String,
+                    submit: item["submit"] as? Bool,
+                    keys: item["keys"] as? String,
+                    direction: item["direction"] as? String,
+                    amount: item["amount"] as? Int,
+                    ms: item["ms"] as? Int
+                )
+            }
+        }
         running[key] = connection
         lock.unlock()
         // `stop` and a cancellation must be heard while a task runs.
         let answer = UncheckedId(id)
+        let sendCall = call
         Thread.detachNewThread { [self] in
-            let result = connection.send(call, to: url)
+            let result = connection.send(sendCall, to: url)
             lock.lock()
             let wanted = running[key] === connection
             if wanted { running[key] = nil }

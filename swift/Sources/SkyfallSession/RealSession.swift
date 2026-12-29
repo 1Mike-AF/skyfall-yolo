@@ -517,27 +517,30 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public var appIdentifierProvider: (@Sendable (_ pid: Int32) -> String?)?
     /// How recent a hardware event must be to confirm (500 ms).
     public var hardwareProofWindowMs: Double = 500
-    /// Wait for an AX notification after each step (1.5 s at most).
-    public var settleTimeoutMs: Double = 1500
+    /// Fast-agent execution mode (enabled in Skyfall Yolo): uses direct AXUIElement
+    /// ref verification instead of full-tree re-walks before/after each agent step.
+    public var fastAgentMode = true
+    /// Wait for an AX notification after each step (200 ms at most in Yolo).
+    public var settleTimeoutMs: Double = 200
     /// The least time between two updates of an answer being written.
     public var answerUpdateMs: Double = 50
     /// Settle poll granularity.
-    public var settlePollMs: Double = 8
+    public var settlePollMs: Double = 5
     /// The screen has settled once notifications pause for this long...
-    public var settleQuietMs: Double = 80
+    public var settleQuietMs: Double = 30
     /// ...or this long after the first one, for apps that never go quiet.
-    public var settleNoisyMs: Double = 600
+    public var settleNoisyMs: Double = 180
     /// How long a page that reports itself loading may extend the wait.
-    public var pageLoadTimeoutMs: Double = 2500
+    public var pageLoadTimeoutMs: Double = 1500
     /// The same for a coding agent, which reads the screen right after: it
     /// would take the old page for the new one.
-    public var agentPageLoadTimeoutMs: Double = 8000
+    public var agentPageLoadTimeoutMs: Double = 2500
     /// How long `look` waits for a page that is still loading.
-    public var agentLookLoadTimeoutMs: Double = 4000
+    public var agentLookLoadTimeoutMs: Double = 1500
     /// How long after a step a browser may take to begin loading.
-    public var pageLoadStartMs: Double = 300
+    public var pageLoadStartMs: Double = 60
     /// How long a step waits for its target (or its app) to appear.
-    public var targetWaitMs: Double = 500
+    public var targetWaitMs: Double = 200
 
     /// Where the models live: the bundle's `models/` or the repo's (round 9).
     private let modelsRoot: URL
@@ -3450,7 +3453,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     withLock { timeline?.noteInputAck(durationMs: ackMs) }
                 }
                 var changed: Bool? = true
-                if ackMs == nil {
+                if ackMs == nil, !(fastAgentMode && active.agent != nil) {
                     // A drawing is no control: nothing here could tell.
                     if case .drag = action { changed = nil } else {
                         changed = screenChanged(
@@ -3658,6 +3661,17 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             if !liveFrontAppMatches(expectedName: expectedName, expectedPid: expectedPid) {
                 failure = "the front app changed"
             } else if let target = action.targetElement {
+                // Fast-path for live agent steps: if we already hold a live AXUIElement
+                // ref belonging to the expected PID, verify it directly (<1 ms) instead
+                // of paying for a full-window AX tree walk before every click/type.
+                if fastAgentMode, active.agent != nil, control == nil, target.menu == nil,
+                   screenProbeOverride == nil, treeFileOverride == nil,
+                   let ref = target.ref {
+                    var owner: pid_t = 0
+                    if AXUIElementGetPid(ref.element, &owner) == .success, owner == pid_t(expectedPid) {
+                        return (action, nil)
+                    }
+                }
                 let elements: [Element]
                 do {
                     elements = try freshLiveTree(frontPid: pid_t(expectedPid), expectedPid: expectedPid)
