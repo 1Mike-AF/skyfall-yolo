@@ -336,6 +336,12 @@ private func isCharacterKey(_ action: PlannedAction?) -> Bool {
     return false
 }
 
+/// Any key press (for rapid `repeat` sequences like arrow stepping).
+private func isAnyPress(_ action: PlannedAction?) -> Bool {
+    if case .press? = action { return true }
+    return false
+}
+
 /// One line of live-loop history for the next decide prompt.
 private func livePerformedSummary(_ action: PlannedAction) -> String {
     switch action {
@@ -2344,23 +2350,56 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return await TargetReader.read(excludePid: ownPid)
     }
 
-    /// The window as it is now, for an agent. Never the cached walk: that can
-    /// be the page before the last click. A page on its way gets a moment.
-    func readWindow(_ target: TargetInfo) async -> (reading: WindowReading, isLoading: Bool)? {
+    /// Cached window reading for observer-backed fast `look` calls when no AX
+    /// notifications have fired and no mutating actions have run.
+    private var cachedAgentReading: (pid: pid_t, notifCount: Int, atMs: Double, reading: WindowReading)?
+
+    func invalidateAgentReadingCache() {
+        withLock { cachedAgentReading = nil }
+        treeFreshness.invalidate()
+    }
+
+    /// The window as it is now, for an agent. Reuses the observer-backed
+    /// `TreeFreshness` cache when `allowCache` is true and no AX notifications
+    /// or mutating actions have occurred (~1 ms vs 40–240 ms full walk).
+    func readWindow(_ target: TargetInfo, allowCache: Bool = false) async -> (reading: WindowReading, isLoading: Bool)? {
         guard treeFileOverride == nil, screenProbeOverride == nil else {
             var timings = Timings()
             return (try? requestTree(target: target, timings: &timings)).map {
                 (WindowReading(items: $0.map { .control($0) }), false)
             }
         }
+        let pid = pid_t(target.pid)
+        if allowCache, fastAgentMode, !defaultScreenProbe.isFetchingPage(pid: pid) {
+            let now = LiveClock.nowMs()
+            let notif = treeFreshness.notificationCount
+            if let cached = withLock({ cachedAgentReading }),
+               cached.pid == pid,
+               cached.notifCount == notif,
+               now - cached.atMs < TreeFreshness.maxAgeMsIdle {
+                return (cached.reading, false)
+            }
+        }
         let deadline = LiveClock.nowMs() + agentLookLoadTimeoutMs
         while true {
-            guard let tree = try? SkyfallCore.liveTree(excludePid: ownPid, frontPid: target.pid) else { return nil }
-            let isLoading = pageIsLoading(tree) || defaultScreenProbe.isFetchingPage(pid: target.pid)
-            if !isLoading || LiveClock.nowMs() >= deadline || Task.isCancelled {
-                return (SkyfallCore.readWindow(pid: target.pid, elements: tree.elements), isLoading)
+            let walkResult: (tree: LiveTree, walkMs: Double, cached: Bool)?
+            if allowCache, fastAgentMode {
+                walkResult = try? treeFreshness.liveTree(frontPid: pid, excludePid: ownPid)
+            } else {
+                walkResult = (try? treeFreshness.freshTree(frontPid: pid, excludePid: ownPid)).map { ($0.tree, $0.walkMs, false) }
             }
-            try? await Task.sleep(for: .milliseconds(200))
+            guard let tree = walkResult?.tree else { return nil }
+            let isLoading = pageIsLoading(tree) || defaultScreenProbe.isFetchingPage(pid: pid)
+            if !isLoading || LiveClock.nowMs() >= deadline || Task.isCancelled {
+                let reading = SkyfallCore.readWindow(pid: pid, elements: tree.elements)
+                if !isLoading {
+                    let notif = treeFreshness.notificationCount
+                    let now = LiveClock.nowMs()
+                    withLock { cachedAgentReading = (pid: pid, notifCount: notif, atMs: now, reading: reading) }
+                }
+                return (reading, isLoading)
+            }
+            try? await Task.sleep(for: .milliseconds(120))
         }
     }
 
@@ -3431,7 +3470,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let settle = await waitForSettle(
                 active, generation: generation, probe: probe,
                 notificationsBefore: beforeCount, postedAt: postedAt,
-                betweenKeys: isCharacterKey(action) && isCharacterKey(nextAction),
+                betweenKeys: (isCharacterKey(action) && isCharacterKey(nextAction))
+                    || (isAnyPress(action) && isAnyPress(nextAction)),
                 pagePid: pagePid
             )
             switch settle {
@@ -3534,7 +3574,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         _ active: ActiveRequest, generation: Int, probe: LiveScreenProbe,
         notificationsBefore: Int, postedAt: Double, betweenKeys: Bool, pagePid: pid_t? = nil
     ) async -> LiveSettleOutcome {
-        let silentDeadline = postedAt + (betweenKeys ? min(120, settleTimeoutMs) : settleTimeoutMs)
+        let silentDeadline = postedAt + (betweenKeys ? min(15, settleTimeoutMs) : settleTimeoutMs)
         let pollMs = max(1, settlePollMs)
         let loadTimeoutMs = pagePid == nil ? pageLoadTimeoutMs : max(pageLoadTimeoutMs, agentPageLoadTimeoutMs)
         /// Whether to go on waiting for a page.

@@ -13,7 +13,7 @@ import Foundation
 // made there; the relay cannot allow anything.
 // ---------------------------------------------------------------------------
 
-/// One step inside a `batch` call.
+    /// One step inside a `batch` call.
 public struct AgentBatchStep: Codable, Sendable, Equatable {
     public var tool: String
     public var app: String?
@@ -22,6 +22,8 @@ public struct AgentBatchStep: Codable, Sendable, Equatable {
     public var text: String?
     public var submit: Bool?
     public var keys: String?
+    /// Repeat count for `press` (1...50).
+    public var repeatCount: Int?
     public var direction: String?
     public var amount: Int?
     /// Optional delay in milliseconds (for `wait` tool, capped at 5000 ms).
@@ -30,7 +32,7 @@ public struct AgentBatchStep: Codable, Sendable, Equatable {
     public init(
         tool: String, app: String? = nil, url: String? = nil, id: String? = nil,
         text: String? = nil, submit: Bool? = nil, keys: String? = nil,
-        direction: String? = nil, amount: Int? = nil, ms: Int? = nil
+        repeatCount: Int? = nil, direction: String? = nil, amount: Int? = nil, ms: Int? = nil
     ) {
         self.tool = tool
         self.app = app
@@ -39,6 +41,7 @@ public struct AgentBatchStep: Codable, Sendable, Equatable {
         self.text = text
         self.submit = submit
         self.keys = keys
+        self.repeatCount = repeatCount
         self.direction = direction
         self.amount = amount
         self.ms = ms
@@ -60,6 +63,8 @@ public struct AgentCall: Codable, Sendable, Equatable {
     /// Press Return after the text.
     public var submit: Bool?
     public var keys: String?
+    /// Repeat count for `press` (1...50).
+    public var repeatCount: Int?
     public var direction: String?
     public var amount: Int?
     public var url: String?
@@ -67,6 +72,8 @@ public struct AgentCall: Codable, Sendable, Equatable {
     public var lines: [[[Double]]]?
     /// Only the parts of the window that say this.
     public var find: String?
+    /// Force a fresh AX walk on `look`, bypassing observer cache.
+    public var fresh: Bool?
     /// When true, append a fresh `look` listing of the resulting front window to the reply.
     public var lookAfter: Bool?
     /// Sequential steps for the `batch` tool.

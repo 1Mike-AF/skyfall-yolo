@@ -228,7 +228,7 @@ extension RealSession {
         case .stop:
             return AgentReply(stopAgentTask() ? "Stopped." : "Nothing was running for a coding agent.")
         case .look:
-            return await look(at: call.app, find: call.find, memory: memory, limits: limits)
+            return await look(at: call.app, find: call.find, fresh: call.fresh == true, memory: memory, limits: limits)
         case .screenshot:
             return await picture(of: call.app, limits: limits)
         case .batch:
@@ -242,10 +242,12 @@ extension RealSession {
             }
             var reply = await run(agent)
             reply.what = agent.title
+            // Any mutating action invalidates the cached window reading.
+            invalidateAgentReadingCache()
             if !reply.isError {
                 memory.note(agent.title)
                 if call.lookAfter == true {
-                    let looked = await look(at: nil, find: call.find, memory: memory, limits: limits)
+                    let looked = await look(at: nil, find: call.find, fresh: true, memory: memory, limits: limits)
                     if !looked.isError {
                         reply.text += "\n\n" + looked.text
                     }
@@ -266,6 +268,8 @@ extension RealSession {
             return AgentReply("At most 25 steps per batch.", isError: true)
         }
         var summaries: [String] = []
+        let savedSettle = settleTimeoutMs
+        defer { settleTimeoutMs = savedSettle }
         for (idx, item) in steps.enumerated() {
             if Task.isCancelled {
                 return AgentReply("Batch cancelled after \(idx) step(s).", isError: true)
@@ -281,12 +285,16 @@ extension RealSession {
             else {
                 return AgentReply("Step \(idx + 1): unsupported batch tool `\(item.tool)`.", isError: true)
             }
+            // Adaptive fast settle for intermediate steps inside a batch.
+            let isLast = idx == steps.count - 1
+            settleTimeoutMs = isLast ? savedSettle : min(savedSettle, 50)
             var sub = AgentCall(tool: subTool, client: call.client, app: item.app, session: call.session)
             sub.url = item.url
             sub.id = item.id
             sub.text = item.text
             sub.submit = item.submit
             sub.keys = item.keys
+            sub.repeatCount = item.repeatCount
             sub.direction = item.direction
             sub.amount = item.amount
             let subReply = await answer(sub, settings: settings)
@@ -296,10 +304,11 @@ extension RealSession {
             }
             summaries.append(subReply.what ?? item.tool)
         }
+        settleTimeoutMs = savedSettle
         var out = "Batch done (\(summaries.count) step\(summaries.count == 1 ? "" : "s")): " + summaries.joined(separator: "; ") + "."
         let shouldLook = call.lookAfter ?? true
         if shouldLook {
-            let looked = await look(at: nil, find: call.find, memory: memory, limits: limits)
+            let looked = await look(at: nil, find: call.find, fresh: true, memory: memory, limits: limits)
             if !looked.isError {
                 out += "\n\n" + looked.text
             }
@@ -404,8 +413,9 @@ extension RealSession {
                 throw Refusal("Give `keys` such as \"return\", \"escape\", \"down\" or \"cmd+shift+t\".")
             }
             try await inKnownApp()
-            title = "Press \(combo.display)"
-            plan = [.press(combo)]
+            let count = min(max(call.repeatCount ?? 1, 1), 50)
+            title = count == 1 ? "Press \(combo.display)" : "Press \(combo.display) ×\(count)"
+            plan = Array(repeating: .press(combo), count: count)
         case .scroll:
             guard let direction = call.direction.flatMap({ Direction(rawValue: $0.lowercased()) }) else {
                 throw Refusal("Give a `direction`: \"up\" or \"down\".")
@@ -500,7 +510,7 @@ extension RealSession {
         return reply
     }
 
-    private func look(at name: String?, find: String?, memory: AgentMemory, limits: AgentLimits) async -> AgentReply {
+    private func look(at name: String?, find: String?, fresh: Bool = false, memory: AgentMemory, limits: AgentLimits) async -> AgentReply {
         let front = await agentTarget()
         let target: TargetInfo
         do {
@@ -508,7 +518,7 @@ extension RealSession {
         } catch {
             return AgentReply((error as? Refusal)?.text ?? "\(error)", isError: true)
         }
-        guard let screen = await readWindow(target) else {
+        guard let screen = await readWindow(target, allowCache: !fresh) else {
             return AgentReply("Skyfall could not read \(target.appName).", isError: true)
         }
         // The title of a page that arrived in the meantime.

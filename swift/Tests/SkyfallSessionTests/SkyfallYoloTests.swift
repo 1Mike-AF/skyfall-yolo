@@ -159,18 +159,20 @@ struct SkyfallYoloTests {
         #expect(!pressReply.isError, "press failed: \(pressReply.text)")
         #expect(pressReply.text.contains("Delete Forever"))
 
-        // 5. Batch multiple steps in a single round-trip with automatic trailing look
+        // 5. Batch multiple steps (including rapid repeated key presses) in a single round-trip
         var batchCall = AgentCall(tool: .batch, client: "jarvis", session: "s1")
         batchCall.steps = [
             AgentBatchStep(tool: "click", id: "e1"),
             AgentBatchStep(tool: "type", id: "e2", text: "echo fast"),
-            AgentBatchStep(tool: "press", keys: "return"),
+            AgentBatchStep(tool: "press", keys: "up", repeatCount: 5),
         ]
         batchCall.lookAfter = true
         let batchReply = await driver.answer(batchCall, settings: settings)
         #expect(!batchReply.isError, "batch failed: \(batchReply.text)")
         #expect(batchReply.text.contains("Batch done (3 steps)"))
         #expect(batchReply.text.contains("Delete Forever"))
+        let upCount = poster.lock.withLock { poster.events.filter { $0 == "keyDown up" }.count }
+        #expect(upCount == 5)
 
         // Verify zero human-intervention events were emitted
         let events = collector.all

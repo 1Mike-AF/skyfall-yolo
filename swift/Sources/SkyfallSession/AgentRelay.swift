@@ -174,6 +174,10 @@ public final class AgentRelay: @unchecked Sendable {
                         "type": "string",
                         "description": "Return only the lines with all of these words, and the lines around them.",
                     ],
+                    "fresh": [
+                        "type": "boolean",
+                        "description": "Bypass observer cache and force a fresh AX walk. Default: false.",
+                    ],
                 ],
                 readOnly: true
             ),
@@ -196,11 +200,15 @@ public final class AgentRelay: @unchecked Sendable {
             ),
             tool(
                 "press", "Press a key",
-                "Press a key or a shortcut in the app you last looked at or opened. Set `look_after: true` to get the updated window.",
+                "Press a key or a shortcut (optionally repeated with `repeat`) in the app you last looked at or opened. Set `look_after: true` to get the updated window.",
                 [
                     "keys": [
                         "type": "string",
                         "description": "Such as \"return\", \"escape\", \"tab\", \"down\", \"cmd+t\" or \"cmd+shift+z\".",
+                    ],
+                    "repeat": [
+                        "type": "integer", "minimum": 1, "maximum": 50,
+                        "description": "Number of rapid presses (e.g. 10 for time/list stepping). Default: 1.",
                     ],
                     "look_after": lookAfterProp,
                     "find": findProp,
@@ -270,6 +278,7 @@ public final class AgentRelay: @unchecked Sendable {
                                 "text": ["type": "string"],
                                 "submit": ["type": "boolean"],
                                 "keys": ["type": "string"],
+                                "repeat": ["type": "integer", "minimum": 1, "maximum": 50],
                                 "direction": ["type": "string", "enum": ["up", "down"]],
                                 "amount": ["type": "integer", "minimum": 1, "maximum": 20],
                                 "ms": ["type": "integer", "minimum": 10, "maximum": 5000],
@@ -317,10 +326,12 @@ public final class AgentRelay: @unchecked Sendable {
         call.text = arguments["text"] as? String
         call.submit = arguments["submit"] as? Bool
         call.keys = arguments["keys"] as? String
+        call.repeatCount = arguments["repeat"] as? Int
         call.direction = arguments["direction"] as? String
         call.amount = arguments["amount"] as? Int
         call.url = arguments["url"] as? String
         call.lines = arguments["lines"] as? [[[Double]]]
+        call.fresh = arguments["fresh"] as? Bool
         call.lookAfter = arguments["look_after"] as? Bool
         if let rawSteps = arguments["steps"] as? [[String: Any]] {
             call.steps = rawSteps.compactMap { item in
@@ -333,6 +344,7 @@ public final class AgentRelay: @unchecked Sendable {
                     text: item["text"] as? String,
                     submit: item["submit"] as? Bool,
                     keys: item["keys"] as? String,
+                    repeatCount: item["repeat"] as? Int,
                     direction: item["direction"] as? String,
                     amount: item["amount"] as? Int,
                     ms: item["ms"] as? Int

@@ -108,6 +108,14 @@ public final class TreeFreshness: @unchecked Sendable {
         return lastNotificationAtMs
     }
 
+    /// Invalidate any cached AX tree immediately (e.g. after a mutating action).
+    public func invalidate() {
+        lock.lock()
+        stale = true
+        cachedTree = nil
+        lock.unlock()
+    }
+
     /// Force a live AX walk, bypassing the cache: live mode re-reads the tree
     /// before every step. Also re-points the observer at `frontPid`.
     public func freshTree(
