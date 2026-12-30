@@ -121,10 +121,12 @@ public enum AXActions {
     }
 
     /// Setting AXValue replaces the entire field, so it is only safe as an
-    /// insertion fallback on a non-secure field that is confirmed empty or has
-    /// its entire value selected.
+    /// insertion fallback on a non-secure field that is confirmed empty (including
+    /// a lone placeholder newline in rich-text `AXTextArea` editors like Outlook)
+    /// or has its entire value selected.
     static func canOverwriteWithAXValue(secure: Bool, before: String?, beforeSelected: String?) -> Bool {
-        !secure && (before == "" || (before != nil && beforeSelected == before))
+        let effectivelyEmpty = before.map { $0.isEmpty || $0 == "\n" || $0 == "\r\n" } ?? false
+        return !secure && (effectivelyEmpty || (before != nil && beforeSelected == before))
     }
 
     /// Whether an AX insertion of `text` took effect given the field's readable

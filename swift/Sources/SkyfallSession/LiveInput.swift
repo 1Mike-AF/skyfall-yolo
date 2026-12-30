@@ -116,6 +116,8 @@ public final class CGEventPoster: InputPosting, @unchecked Sendable {
     private let source: CGEventSource?
     private let lock = NSLock()
     private var lastMouse = CGPoint.zero
+    private var pendingSavedClipboard: [[(NSPasteboard.PasteboardType, Data)]]?
+    private var lastPasteChangeCount: Int = -1
 
     public init() {
         source = CGEventSource(stateID: .privateState)
@@ -146,6 +148,13 @@ public final class CGEventPoster: InputPosting, @unchecked Sendable {
 
     public func postText(_ text: String) {
         guard !text.isEmpty else { return }
+        // Multi-line or long text: clipboard paste preserves newlines, bullets,
+        // and smart punctuation cleanly in rich-text/web editors (Outlook, Gmail,
+        // Slack, Notes) where multi-chunk virtualKey:0 Unicode CGEvents drop text.
+        if text.contains("\n") || text.count > 40 {
+            pasteText(text)
+            return
+        }
         for chunk in text.chunkedForUnicodeEvents() {
             let units = Array(chunk.utf16)
             let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true)
@@ -156,6 +165,64 @@ public final class CGEventPoster: InputPosting, @unchecked Sendable {
             up?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
             tag(up)
             up?.post(tap: .cghidEventTap)
+        }
+    }
+
+    private func pasteText(_ text: String) {
+        let pb = NSPasteboard.general
+        let ourChangeCount: Int = lock.withLock {
+            if pendingSavedClipboard == nil || pb.changeCount != lastPasteChangeCount {
+                pendingSavedClipboard = (pb.pasteboardItems ?? []).map { item in
+                    item.types.compactMap { type in
+                        item.data(forType: type).map { (type, $0) }
+                    }
+                }
+            }
+            pb.clearContents()
+            pb.setString(text, forType: .string)
+            let count = pb.changeCount
+            lastPasteChangeCount = count
+            return count
+        }
+
+        let pasteCombo = KeyCombo(modifiers: ["command"], key: "v")
+        keyDown(pasteCombo)
+        Thread.sleep(forTimeInterval: 0.015)
+        keyUp(pasteCombo)
+        // Brief handoff so the key event is queued before subsequent steps run.
+        Thread.sleep(forTimeInterval: 0.04)
+
+        // Restore the user's previous clipboard asynchronously after heavy apps
+        // (Outlook, Electron, Chrome) have had ample time to read NSPasteboard.
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.75) { [weak self] in
+            guard let self else { return }
+            let pb = NSPasteboard.general
+            let saved: [[(NSPasteboard.PasteboardType, Data)]]? = self.lock.withLock {
+                guard pb.changeCount == ourChangeCount else {
+                    if self.lastPasteChangeCount == ourChangeCount {
+                        self.pendingSavedClipboard = nil
+                        self.lastPasteChangeCount = -1
+                    }
+                    return nil
+                }
+                let copy = self.pendingSavedClipboard
+                self.pendingSavedClipboard = nil
+                self.lastPasteChangeCount = -1
+                return copy
+            }
+            guard let saved, !saved.isEmpty else { return }
+            pb.clearContents()
+            let restored: [NSPasteboardItem] = saved.compactMap { entries in
+                guard !entries.isEmpty else { return nil }
+                let item = NSPasteboardItem()
+                for (type, data) in entries {
+                    item.setData(data, forType: type)
+                }
+                return item
+            }
+            if !restored.isEmpty {
+                pb.writeObjects(restored)
+            }
         }
     }
 

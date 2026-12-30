@@ -67,6 +67,9 @@ import Testing
     func axValueFallbackGuard() {
         #expect(AXActions.canOverwriteWithAXValue(secure: false, before: "", beforeSelected: nil))
         #expect(AXActions.canOverwriteWithAXValue(secure: false, before: "", beforeSelected: ""))
+        #expect(AXActions.canOverwriteWithAXValue(secure: false, before: "\n", beforeSelected: nil))
+        #expect(AXActions.canOverwriteWithAXValue(secure: false, before: "\r\n", beforeSelected: nil))
+        #expect(!AXActions.canOverwriteWithAXValue(secure: true, before: "\n", beforeSelected: nil))
         #expect(AXActions.canOverwriteWithAXValue(
             secure: false, before: "Batch-Runner", beforeSelected: "Batch-Runner"
         ))

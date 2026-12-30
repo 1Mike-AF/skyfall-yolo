@@ -3884,6 +3884,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return LivePostResult(ok: true, message: "pressed")
         case .type(let text, let into):
             // Asked first: inserting gives the field the focus.
+            let wasFocusedBefore = liveAX && into.map { AXActions.isFocused($0, pid: pid_t(pid)) } ?? false
             let hadSelection = liveAX && into.map { AXActions.hasSelection($0, pid: pid_t(pid)) } ?? false
             let inserted = liveAX && into.map { AXActions.insert(text, into: $0, pid: pid_t(pid)) } ?? false
             let forAgent = active.agent != nil && liveAX
@@ -3896,7 +3897,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 AXActions.selectPassword(in: $0, pid: pid_t(pid))
                     || hadSelection && AXActions.isFocused($0, pid: pid_t(pid))
             } ?? false
-            if let into, !replaces, !(forAgent && AXActions.isFocused(into, pid: pid_t(pid))) {
+            // If AX insert failed on a field that wasn't already focused before
+            // AX insert tried setting AXFocused=true, still click it so rich-text
+            // / web editors actually activate keyboard/paste input focus.
+            let alreadyFocused = inserted ? (into.map { AXActions.isFocused($0, pid: pid_t(pid)) } ?? false) : wasFocusedBefore
+            if let into, !replaces, !(forAgent && alreadyFocused) {
                 let c = Self.center(into)
                 let point = CGPoint(x: c.x, y: c.y)
                 guard await borrowMouse(active, while: goesOn) else { return .interrupted }
